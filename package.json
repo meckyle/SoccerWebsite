@@ -1,0 +1,19 @@
+{
+  "name": "pitchside",
+  "version": "1.0.0",
+  "description": "Claim your spot for tonight's soccer session",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}

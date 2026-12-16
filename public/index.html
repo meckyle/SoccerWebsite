@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pitchside · Claim your spot</title>
+  <meta name="description" content="Claim your spot for tonight's soccer session." />
+  <meta name="theme-color" content="#0b2a17" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="floodlight floodlight--left" aria-hidden="true"></div>
+  <div class="floodlight floodlight--right" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand__ball" aria-hidden="true">⚽</span>
+      <span class="brand__name">PITCHSIDE</span>
+    </a>
+    <div class="topbar__right">
+      <span class="live" id="live" title="Live updates"><span class="live__dot"></span><span id="liveText">LIVE</span></span>
+      <button class="btn btn--ghost btn--sm" id="organizerBtn" type="button">Organizer</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Scoreboard -->
+    <section class="scoreboard" aria-labelledby="sessionTitle">
+      <div class="scoreboard__head">
+        <p class="eyebrow">Matchday</p>
+        <h1 id="sessionTitle">Tonight's Match</h1>
+        <ul class="meta">
+          <li><span class="meta__icon" aria-hidden="true">📅</span><span id="metaDate">—</span></li>
+          <li><span class="meta__icon" aria-hidden="true">⏱</span><span id="metaTime">—</span></li>
+          <li id="metaLocationWrap"><span class="meta__icon" aria-hidden="true">📍</span><span id="metaLocation">—</span></li>
+        </ul>
+      </div>
+
+      <div class="counter">
+        <div class="counter__digits" aria-live="polite">
+          <span id="countFilled" class="digit">0</span>
+          <span class="counter__slash">/</span>
+          <span id="countCap" class="digit digit--dim">21</span>
+        </div>
+        <p class="counter__label">spots filled</p>
+        <div class="bar" role="progressbar" aria-valuemin="0" id="bar">
+          <div class="bar__fill" id="barFill"></div>
+        </div>
+        <p class="status" id="statusPill">Loading…</p>
+      </div>
+    </section>
+
+    <p class="notes" id="notes" hidden></p>
+
+    <!-- Claim -->
+    <section class="card claim" aria-labelledby="claimTitle">
+      <h2 id="claimTitle" class="card__title">Claim your spot</h2>
+      <form id="claimForm" class="claim__form" autocomplete="off">
+        <label class="sr-only" for="nameInput">Your name</label>
+        <input id="nameInput" name="name" type="text" maxlength="24" placeholder="Your name" required />
+        <button class="btn btn--primary" id="claimBtn" type="submit">
+          <span class="btn__label">I'm in</span>
+          <span class="btn__ball" aria-hidden="true">⚽</span>
+        </button>
+      </form>
+      <p class="claim__hint" id="claimHint">Pop your name in and you're on the team sheet.</p>
+      <div class="mine" id="mine" hidden>
+        <p class="mine__label">Signed up from this device</p>
+        <ul class="mine__list" id="mineList"></ul>
+      </div>
+    </section>
+
+    <!-- Lineup -->
+    <section class="pitch" aria-labelledby="lineupTitle">
+      <div class="pitch__lines" aria-hidden="true">
+        <span class="pitch__halfway"></span>
+        <span class="pitch__circle"></span>
+        <span class="pitch__spot"></span>
+        <span class="pitch__box pitch__box--top"></span>
+        <span class="pitch__box pitch__box--bottom"></span>
+      </div>
+      <div class="pitch__inner">
+        <div class="pitch__header">
+          <h2 id="lineupTitle">Team sheet</h2>
+          <span class="chip" id="spotsLeftChip">21 open</span>
+        </div>
+        <ol class="roster" id="roster"></ol>
+      </div>
+    </section>
+
+    <!-- Bench -->
+    <section class="card bench" id="benchSection" hidden aria-labelledby="benchTitle">
+      <h2 id="benchTitle" class="card__title">The bench <span class="muted">· waitlist</span></h2>
+      <p class="muted small">If someone drops out, the first person on the bench is subbed on automatically.</p>
+      <ol class="bench__list" id="benchList"></ol>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>See you on the pitch. ⚽</p>
+  </footer>
+
+  <!-- Organizer dialog -->
+  <dialog class="dialog" id="adminDialog">
+    <form method="dialog" class="dialog__close-row">
+      <h2 class="dialog__title">Organizer</h2>
+      <button class="icon-btn" aria-label="Close" value="close">✕</button>
+    </form>
+
+    <form id="pinForm" class="stack">
+      <p class="muted">Enter the organizer PIN to manage tonight's session.</p>
+      <label class="field">
+        <span>PIN</span>
+        <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" required />
+      </label>
+      <button class="btn btn--primary" type="submit">Unlock</button>
+    </form>
+
+    <form id="settingsForm" class="stack" hidden>
+      <label class="field">
+        <span>Session name</span>
+        <input id="fTitle" type="text" maxlength="60" />
+      </label>
+      <div class="row">
+        <label class="field">
+          <span>Date</span>
+          <input id="fDate" type="date" />
+        </label>
+        <label class="field">
+          <span>Kick-off</span>
+          <input id="fTime" type="time" />
+        </label>
+      </div>
+      <label class="field">
+        <span>Location</span>
+        <input id="fLocation" type="text" maxlength="80" />
+      </label>
+      <div class="field">
+        <span>Number of spots</span>
+        <div class="stepper">
+          <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer spots">−</button>
+          <input id="fCapacity" type="number" min="1" max="100" />
+          <button type="button" class="stepper__btn" data-step="1" aria-label="More spots">+</button>
+        </div>
+        <div class="presets">
+          <button type="button" class="preset" data-cap="10">5-a-side</button>
+          <button type="button" class="preset" data-cap="14">7-a-side</button>
+          <button type="button" class="preset" data-cap="22">11-a-side</button>
+        </div>
+      </div>
+      <label class="field">
+        <span>Note for players <em class="muted">(optional)</em></span>
+        <textarea id="fNotes" maxlength="280" rows="2" placeholder="e.g. Bring a light & dark shirt. $5 at the door."></textarea>
+      </label>
+      <label class="toggle">
+        <input id="fOpen" type="checkbox" />
+        <span class="toggle__track"><span class="toggle__thumb"></span></span>
+        <span>Sign-ups open</span>
+      </label>
+      <button class="btn btn--primary" type="submit">Save changes</button>
+      <hr />
+      <div class="danger">
+        <div>
+          <strong>New session</strong>
+          <p class="muted small">Clears the team sheet and bench for the next game.</p>
+        </div>
+        <button class="btn btn--danger" type="button" id="resetBtn">Reset list</button>
+      </div>
+      <p class="muted small">Tip: while unlocked, tap ✕ on any player to remove them.</p>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
