@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "pitchside",
-      "database_id": "LOCAL_PLACEHOLDER",
+      "database_id": "706f33fa-c513-46fe-85fe-5cc0ddf7fa37",
       "migrations_dir": "migrations"
     }
   ],
