@@ -70,7 +70,7 @@
   }
 
   function formatDate(iso) {
-    if (!iso) return '—';
+    if (!iso) return 'Tonight';
     const [y, m, d] = iso.split('-').map(Number);
     const date = new Date(y, m - 1, d);
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -209,7 +209,7 @@
       input.value = '';
       celebrate(btn);
       toast(res.status === 'confirmed' ? `You're in, ${res.name}! See you on the pitch ⚽` : `${res.name}, you're on the bench — we'll sub you on if a spot opens.`);
-      render();
+      refresh();
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -223,6 +223,7 @@
       await api('/api/leave', { method: 'POST', body: { id: m.id, token: m.token } });
       setMine(getMine().filter(x => x.id !== m.id));
       toast(`${m.name} has dropped out.`);
+      refresh();
     } catch (err) {
       if (err.status === 404) setMine(getMine().filter(x => x.id !== m.id));
       toast(err.message, 'error');
@@ -234,6 +235,7 @@
     try {
       await api(`/api/admin/player/${encodeURIComponent(p.id)}`, { method: 'DELETE', admin: true });
       toast(`${p.name} removed.`);
+      refresh();
     } catch (err) { handleAdminError(err); }
   }
 
@@ -250,7 +252,7 @@
   function fillSettings() {
     if (!state) return;
     $('fTitle').value = state.title;
-    $('fDate').value = state.date;
+    $('fDate').value = state.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     $('fTime').value = state.time;
     $('fLocation').value = state.location;
     $('fCapacity').value = state.capacity;
@@ -316,26 +318,37 @@
     } catch (err) { handleAdminError(err); }
   });
 
-  // ---------- live data ----------
+  // ---------- live data (polling; only fetches the full list when something changed) ----------
+  const POLL_MS = 5000;
+  let pollTimer = null;
+
   function setLive(on) {
     $('live').classList.toggle('is-off', !on);
     $('liveText').textContent = on ? 'LIVE' : 'RECONNECTING';
   }
 
-  function connect() {
-    if (!('EventSource' in window)) return;
-    const es = new EventSource('/api/events');
-    es.onmessage = (e) => { state = JSON.parse(e.data); setLive(true); render(); };
-    es.onerror = () => setLive(false);
+  async function refresh() {
+    try {
+      const since = state ? `?since=${state.updatedAt}` : '';
+      const data = await api('/api/session' + since);
+      setLive(true);
+      if (!data.unchanged) { state = data; render(); }
+    } catch {
+      setLive(false);
+    }
   }
 
-  async function refresh() {
-    try { state = await api('/api/session'); render(); } catch { /* offline */ }
+  function schedule() {
+    clearTimeout(pollTimer);
+    if (document.hidden) return; // pause while the tab is in the background
+    pollTimer = setTimeout(async () => { await refresh(); schedule(); }, POLL_MS);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh().then(schedule);
+    else clearTimeout(pollTimer);
+  });
 
   if (adminPin) setAdmin(true);
-  refresh();
-  connect();
-  setInterval(refresh, 30_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  refresh().then(schedule);
 })();

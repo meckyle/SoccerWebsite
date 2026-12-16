@@ -5,44 +5,45 @@ A sign-up page for a group soccer session. The organizer chooses how many spots 
 ## Features
 
 - **Claim a spot.** Enter your name and you're on the team sheet, shown as a numbered jersey.
-- **Live for everyone.** The list updates instantly for everyone who has the page open (Server-Sent Events).
+- **Live for everyone.** The list refreshes every few seconds for everyone who has the page open.
 - **Bench / waitlist.** When the sheet is full, new names go on the bench. If someone drops out, the first person on the bench moves up automatically.
 - **Drop out.** Players can remove only spots claimed from their own device.
 - **Organizer panel** (PIN protected). Set the session name, date, kick-off time, location, number of spots (with 5/7/11-a-side presets) and a note for players. You can also open or close sign-ups, remove anyone, and reset the list for the next session.
-- Duplicate-name check, per-IP rate limiting, and works on mobile.
+- Duplicate-name check, lockout after repeated wrong organizer PINs, and works on mobile.
+
+## Stack
+
+Runs on **Cloudflare Workers** (free tier), with **D1** (Cloudflare's SQLite database) for storage. The page in `public/` is served as static assets, and the Worker in `src/worker.js` handles `/api/*`.
 
 ## Run locally
 
 ```bash
 npm install
-ADMIN_PIN=4321 npm start
-# open http://localhost:3000
+echo 'ADMIN_PIN=1234' > .dev.vars                      # local organizer PIN (gitignored)
+npx wrangler d1 migrations apply pitchside --local
+npm run dev                                            # http://localhost:8787
 ```
-
-If you don't set `ADMIN_PIN`, a temporary PIN is generated and printed in the console.
-
-| Env var     | Default  | Purpose                                     |
-|-------------|----------|---------------------------------------------|
-| `ADMIN_PIN` | random   | PIN for the Organizer panel                 |
-| `PORT`      | `3000`   | HTTP port                                   |
-| `DATA_DIR`  | `./data` | Folder where `session.json` is stored       |
 
 ## Deploy
 
-The app is a single Node process, and all its data is in one JSON file. Deploy it to any host that runs Node and gives you **persistent storage** for `DATA_DIR`:
+```bash
+npx wrangler login
+npx wrangler d1 create pitchside        # put the printed database_id into wrangler.jsonc
+npx wrangler d1 migrations apply pitchside --remote
+npx wrangler secret put ADMIN_PIN       # the organizer PIN; it is never stored in the repo
+npm run deploy
+```
 
-- **Railway:** create the service from this repo, add a Volume mounted at `/data`, then set `DATA_DIR=/data` and `ADMIN_PIN`.
-- **Fly.io:** `fly launch`, create a volume mounted at `/data`, then set `DATA_DIR=/data` and `ADMIN_PIN` as secrets.
-- **Render:** create a Web Service with build command `npm install` and start command `npm start`. Add a persistent Disk mounted at `/data` (this needs a paid instance), then set `DATA_DIR=/data` and `ADMIN_PIN`.
-
-> On hosts without persistent storage, such as Render's free tier, the list is wiped whenever the server restarts or goes to sleep.
+To change the organizer PIN later, run `npx wrangler secret put ADMIN_PIN` again.
 
 ## Project layout
 
 ```
-server.js        Express API, storage, live updates
+src/worker.js    API: claims, drop-outs, organizer actions (Cloudflare Worker)
+migrations/      D1 database schema
 public/
   index.html     Page markup
   style.css      Styles
-  app.js         Client logic (rendering, claiming, organizer panel)
+  app.js         Client logic (rendering, claiming, organizer panel, polling)
+wrangler.jsonc   Cloudflare config
 ```
