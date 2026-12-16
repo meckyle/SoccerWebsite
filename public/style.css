@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+/* Components set their own display, which would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {
@@ -416,3 +419,28 @@ hr { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 4px 0; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Organizer: automatic reset */
+.autoreset {
+  display: grid; gap: 14px; margin: 4px 0 0; padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px;
+}
+.autoreset legend {
+  padding: 0 6px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--lime);
+}
+.field select {
+  width: 100%; padding: 12px 14px; border-radius: 12px;
+  font: 500 1rem var(--body); color: var(--ink); color-scheme: dark;
+  background: rgba(0, 0, 0, 0.35); border: 1.5px solid rgba(255, 255, 255, 0.12);
+}
+.field select:focus { outline: none; border-color: var(--lime); }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.day {
+  flex: 1 0 44px; padding: 8px 0; border-radius: 10px; cursor: pointer;
+  font: 700 0.8rem var(--body); color: var(--muted);
+  background: transparent; border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.day[aria-pressed="true"] { color: #0a1f0f; background: var(--lime); border-color: var(--lime); }
+.autoreset.is-off > :not(legend):not(.toggle) { opacity: 0.4; pointer-events: none; }
+#resetPreview:empty { display: none; }

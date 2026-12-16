@@ -58,10 +58,79 @@ async function fullState(env, settings) {
     notes: settings.notes,
     capacity: settings.capacity,
     open: Boolean(settings.open),
+    autoReset: Boolean(settings.auto_reset),
+    resetHours: settings.reset_hours,
+    timezone: settings.timezone,
+    gameDays: parseDays(settings.game_days),
     players: all.slice(0, settings.capacity),
     waitlist: all.slice(settings.capacity),
     updatedAt: settings.updated_at,
   };
+}
+
+// ---------- automatic reset ----------
+// Times are handled as wall-clock strings ("YYYY-MM-DD HH:MM") in the session's time zone,
+// so daylight-saving changes need no special handling.
+
+const parseDays = (str) =>
+  String(str || '').split(',').filter(Boolean).map(Number).filter(d => d >= 0 && d <= 6);
+
+function validTimeZone(tz) {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
+}
+
+// Current wall-clock time in `tz` as "YYYY-MM-DD HH:MM".
+function localNow(tz, now = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(now).map(p => [p.type, p.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+// Wall-clock arithmetic: "YYYY-MM-DD" + "HH:MM" + hours -> "YYYY-MM-DD HH:MM".
+function addHours(date, time, hours) {
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, h + hours, mi)).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+// Next date strictly after `afterDate` and not before `today` that falls on one of `days`.
+function nextGameDate(afterDate, today, days) {
+  const [y, m, d] = (afterDate > today ? afterDate : today).split('-').map(Number);
+  const start = Date.UTC(y, m - 1, d) + (afterDate >= today ? 86400000 : 0);
+  for (let i = 0; i < 14; i++) {
+    const dt = new Date(start + i * 86400000);
+    if (days.includes(dt.getUTCDay())) return dt.toISOString().slice(0, 10);
+  }
+  return '';
+}
+
+// Runs from the cron trigger. Clears the list once the session is `reset_hours` past kick-off.
+async function autoReset(env, now = new Date()) {
+  const s = await getSettings(env);
+  if (!s.auto_reset || !s.date || !s.time) return { reset: false, reason: 'off or no date' };
+
+  const sessionKey = `${s.date} ${s.time}`;
+  if (s.last_reset_for === sessionKey) return { reset: false, reason: 'already reset' };
+
+  const tz = validTimeZone(s.timezone) ? s.timezone : 'America/Edmonton';
+  const nowLocal = localNow(tz, now);
+  const dueAt = addHours(s.date, s.time, s.reset_hours);
+  if (nowLocal < dueAt) return { reset: false, reason: `due at ${dueAt}` };
+
+  const days = parseDays(s.game_days);
+  const next = days.length ? nextGameDate(s.date, nowLocal.slice(0, 10), days) : '';
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM players'),
+    env.DB.prepare(
+      'UPDATE settings SET date = ?1, open = ?2, last_reset_for = ?3, updated_at = ?4 WHERE id = 1'
+    ).bind(next, next ? 1 : 0, sessionKey, Date.now()),
+  ]);
+  console.log(`Auto-reset after session ${sessionKey} (${tz}); next session: ${next || 'TBA'}`);
+  return { reset: true, next };
 }
 
 // ---------- organizer auth (with lockout against PIN guessing) ----------
@@ -152,12 +221,29 @@ async function updateSession(request, env) {
   if (b.location !== undefined) s.location = cleanText(b.location, 80);
   if (b.notes !== undefined) s.notes = cleanText(b.notes, 280);
   if (b.open !== undefined) s.open = b.open ? 1 : 0;
+  if (b.autoReset !== undefined) s.auto_reset = b.autoReset ? 1 : 0;
+  if (b.resetHours !== undefined) {
+    const h = Math.floor(Number(b.resetHours));
+    if (!Number.isFinite(h) || h < 1 || h > 48) return fail(400, 'Reset delay must be between 1 and 48 hours.');
+    s.reset_hours = h;
+  }
+  if (b.timezone !== undefined) {
+    if (typeof b.timezone !== 'string' || !validTimeZone(b.timezone)) return fail(400, 'Unknown time zone.');
+    s.timezone = b.timezone;
+  }
+  if (Array.isArray(b.gameDays)) {
+    s.game_days = [...new Set(b.gameDays.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort().join(',');
+  }
+  // A newly scheduled session (or one saved again by the organizer) is eligible for its own auto-reset.
+  if (b.date !== undefined || b.time !== undefined) s.last_reset_for = '';
   s.updated_at = Date.now();
 
   await env.DB.prepare(
     `UPDATE settings SET title = ?1, date = ?2, time = ?3, location = ?4, notes = ?5,
-       capacity = ?6, open = ?7, updated_at = ?8 WHERE id = 1`
-  ).bind(s.title, s.date, s.time, s.location, s.notes, s.capacity, s.open, s.updated_at).run();
+       capacity = ?6, open = ?7, auto_reset = ?8, reset_hours = ?9, timezone = ?10,
+       game_days = ?11, last_reset_for = ?12, updated_at = ?13 WHERE id = 1`
+  ).bind(s.title, s.date, s.time, s.location, s.notes, s.capacity, s.open,
+         s.auto_reset, s.reset_hours, s.timezone, s.game_days, s.last_reset_for, s.updated_at).run();
   return json(await fullState(env, s));
 }
 
@@ -179,6 +265,10 @@ async function reset(env) {
 // ---------- router ----------
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(autoReset(env, new Date(controller.scheduledTime)));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname: path } = url;

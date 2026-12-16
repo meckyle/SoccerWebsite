@@ -161,6 +161,49 @@
         <span class="toggle__track"><span class="toggle__thumb"></span></span>
         <span>Sign-ups open</span>
       </label>
+
+      <fieldset class="autoreset">
+        <legend>Automatic reset</legend>
+        <label class="toggle">
+          <input id="fAutoReset" type="checkbox" />
+          <span class="toggle__track"><span class="toggle__thumb"></span></span>
+          <span>Clear the list after each session</span>
+        </label>
+        <div class="row">
+          <label class="field">
+            <span>Hours after kick-off</span>
+            <input id="fResetHours" type="number" min="1" max="48" />
+          </label>
+          <label class="field">
+            <span>Time zone</span>
+            <select id="fTimezone">
+              <option value="America/St_Johns">Newfoundland</option>
+              <option value="America/Halifax">Atlantic (Halifax)</option>
+              <option value="America/Toronto">Eastern (Toronto)</option>
+              <option value="America/Winnipeg">Central (Winnipeg)</option>
+              <option value="America/Regina">Saskatchewan (Regina)</option>
+              <option value="America/Edmonton">Mountain (Edmonton)</option>
+              <option value="America/Vancouver">Pacific (Vancouver)</option>
+              <option value="Europe/London">UK (London)</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </label>
+        </div>
+        <div class="field">
+          <span>Weekly game days <em class="muted">(optional)</em></span>
+          <div class="days" id="fDays">
+            <button type="button" class="day" data-day="0" aria-pressed="false">Sun</button>
+            <button type="button" class="day" data-day="1" aria-pressed="false">Mon</button>
+            <button type="button" class="day" data-day="2" aria-pressed="false">Tue</button>
+            <button type="button" class="day" data-day="3" aria-pressed="false">Wed</button>
+            <button type="button" class="day" data-day="4" aria-pressed="false">Thu</button>
+            <button type="button" class="day" data-day="5" aria-pressed="false">Fri</button>
+            <button type="button" class="day" data-day="6" aria-pressed="false">Sat</button>
+          </div>
+        </div>
+        <p class="muted small" id="resetPreview"></p>
+      </fieldset>
+
       <button class="btn btn--primary" type="submit">Save changes</button>
       <hr />
       <div class="danger">

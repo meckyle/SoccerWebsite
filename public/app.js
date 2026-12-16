@@ -70,7 +70,7 @@
   }
 
   function formatDate(iso) {
-    if (!iso) return 'Tonight';
+    if (!iso) return 'Date TBA';
     const [y, m, d] = iso.split('-').map(Number);
     const date = new Date(y, m - 1, d);
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -135,7 +135,9 @@
 
     const pill = $('statusPill');
     pill.className = 'status';
-    if (!open) { pill.textContent = '🔒 Sign-ups are closed'; pill.classList.add('status--closed'); }
+    const tba = !open && !state.date;
+    if (tba) { pill.textContent = '📅 Next session coming soon'; pill.classList.add('status--closed'); }
+    else if (!open) { pill.textContent = '🔒 Sign-ups are closed'; pill.classList.add('status--closed'); }
     else if (full) { pill.textContent = `Full house! ${waitlist.length ? waitlist.length + ' on the bench' : 'Join the bench'}`; pill.classList.add('status--full'); }
     else if (left <= 3) pill.textContent = `🔥 Only ${left} spot${left === 1 ? '' : 's'} left`;
     else pill.textContent = `${left} spots up for grabs`;
@@ -144,7 +146,9 @@
 
     // claim card
     $('claimBtn').querySelector('.btn__label').textContent = full ? 'Join the bench' : "I'm in";
-    $('claimHint').textContent = !open
+    $('claimHint').textContent = tba
+      ? "The next session hasn't been scheduled yet. Check back soon."
+      : !open
       ? 'The organizer has closed sign-ups for this session.'
       : full
         ? "The team sheet's full — add your name to the bench and you'll be subbed on if someone drops."
@@ -257,8 +261,53 @@
     $('fLocation').value = state.location;
     $('fCapacity').value = state.capacity;
     $('fNotes').value = state.notes;
-    $('fOpen').checked = state.open;
+    // After an auto-reset there's no date and sign-ups are closed; scheduling a new date should reopen them.
+    $('fOpen').checked = state.open || !state.date;
+    $('fAutoReset').checked = state.autoReset;
+    $('fResetHours').value = state.resetHours;
+    const tz = $('fTimezone');
+    if (![...tz.options].some(o => o.value === state.timezone)) tz.add(new Option(state.timezone, state.timezone));
+    tz.value = state.timezone;
+    document.querySelectorAll('#fDays .day').forEach(b => {
+      b.setAttribute('aria-pressed', String(state.gameDays.includes(Number(b.dataset.day))));
+    });
+    updateResetPreview();
   }
+
+  // Shows the organizer exactly when the next automatic reset will happen.
+  function updateResetPreview() {
+    const on = $('fAutoReset').checked;
+    document.querySelector('.autoreset').classList.toggle('is-off', !on);
+    const date = $('fDate').value, time = $('fTime').value;
+    const hours = Number($('fResetHours').value);
+    const days = selectedDays();
+    let text = '';
+    if (on && date && time && hours >= 1) {
+      const [y, m, d] = date.split('-').map(Number);
+      const [h, mi] = time.split(':').map(Number);
+      const at = new Date(y, m - 1, d, h + hours, mi);
+      const when = at.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const label = $('fTimezone').selectedOptions[0]?.textContent || $('fTimezone').value;
+      const zone = (label.match(/\(([^)]+)\)/) || [, label])[1]; // "Mountain (Edmonton)" -> "Edmonton"
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      text = `List clears ${when} (${zone} time). ` + (days.length
+        ? `It then moves to the next ${days.map(i => dayNames[i]).join('/')} and reopens sign-ups.`
+        : 'Sign-ups then close until you set the next date.');
+    }
+    $('resetPreview').textContent = text;
+  }
+
+  const selectedDays = () =>
+    [...document.querySelectorAll('#fDays .day[aria-pressed="true"]')].map(b => Number(b.dataset.day));
+
+  document.querySelectorAll('#fDays .day').forEach(b => b.addEventListener('click', () => {
+    b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    updateResetPreview();
+  }));
+  ['fAutoReset', 'fResetHours', 'fTimezone', 'fDate', 'fTime'].forEach(id => {
+    $(id).addEventListener('input', updateResetPreview);
+    $(id).addEventListener('change', updateResetPreview);
+  });
 
   function handleAdminError(err) {
     if (err.status === 401) {
@@ -295,6 +344,8 @@
           title: $('fTitle').value, date: $('fDate').value, time: $('fTime').value,
           location: $('fLocation').value, capacity: Number($('fCapacity').value),
           notes: $('fNotes').value, open: $('fOpen').checked,
+          autoReset: $('fAutoReset').checked, resetHours: Number($('fResetHours').value),
+          timezone: $('fTimezone').value, gameDays: selectedDays(),
         },
       });
       render();
